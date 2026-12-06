@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Can a Fly Learn the World with Causal-JEPA? — Nirodya Pussadeniya</title>
+<title>Can a Fly Learn the World with Causal-JEPA? · Nirodya Pussadeniya</title>
 <meta name="description" content="A 4,096-neuron connectome-constrained fly brain in a virtual dish with wind, an odour plume and a hunting spider. Can a self-supervised world model learn how that world works, and reuse it in worlds it never saw?">
 <meta name="author" content="Nirodya Pussadeniya">
 <link rel="canonical" href="https://nirodya.com/blog/fly-causal-jepa/">
@@ -69,7 +69,7 @@
     <p class="article-dek">
       We built a 4,096-neuron fly brain from connectome statistics and put it in a virtual dish with wind,
       an odour plume, a light and a hunting spider. Then we asked whether a self-supervised world model
-      could learn how that world works from what the brain senses &mdash; and reuse that knowledge in
+      could learn how that world works from what the brain senses, and reuse that knowledge in
       worlds it had never seen.
     </p>
     <p class="byline">
@@ -133,7 +133,7 @@
         An animal doesn't just react, it expects. A fly that has felt wind and smelt food knows the smell
         comes from upwind, so when the wind turns it knows where the plume will go. That internal picture of
         how things work is a <strong>world model</strong>. A good one predicts what happens next. A reusable
-        one keeps working when familiar parts are recombined &mdash; wind and a spider together, when the fly
+        one keeps working when familiar parts are recombined: wind and a spider together, when the fly
         has only ever met them separately.
       </p>
       <p>
@@ -225,7 +225,7 @@
         That gives <strong>6 true edges out of 20 possible</strong>: the plume depends on the wind, the
         spider chases the fly, and the fly's body is affected by everything. There is also a deliberate
         <strong>trap</strong>. Odour and predator are correlated, because the fly goes to the food and the
-        spider follows the fly &mdash; but the spider's rule never reads the odour.
+        spider follows the fly, but the spider's rule never reads the odour.
       </p>
 
       <h3>What the fly senses: 108 channels</h3>
@@ -277,7 +277,7 @@
 
       <h2 id="s5"><span class="hn">05 &middot; The brain</span>A connectome-constrained network</h2>
       <p>
-        The brain has 4,096 neurons wired by a surrogate connectome &mdash; a graph generated to match
+        The brain has 4,096 neurons wired by a surrogate connectome, a graph generated to match
         FlyWire's published statistics, such as region sizes, connection densities and the share of
         inhibitory neurons. As in a real fly, most input neurons serve vision (about 1,227, against 73 for
         wind). Each neuron's voltage leaks toward rest and is pushed by its inputs:
@@ -310,8 +310,8 @@
       <p>
         A series of one-change-at-a-time diagnostic runs showed why. Holding light constant made the blocks
         copy the next-easiest factors instead. Penalising correlation between blocks didn't separate them. We
-        found and fixed a real wiring bug &mdash; the wind sensor reached no neuron, because haltere inputs
-        had overwritten the wind input neurons &mdash; which put wind into the brain but changed nothing
+        found and fixed a real wiring bug: the wind sensor reached no neuron, because haltere inputs
+        had overwritten the wind input neurons, which put wind into the brain but changed nothing
         else. Most tellingly, hard-wiring every intervention to its correct block (<em>oracle routing</em>)
         still produced copies, and even supervising each block with its factor's labels produced no graph
         edges.
@@ -348,7 +348,7 @@
         <p>
           If you can see an entity's past, the easiest way to predict its present is to extrapolate it. That
           shortcut is exactly what emptied Graph JEPA's graph. Hide the past, and the only way to reconstruct
-          the entity is to use the other entities that influence it &mdash; so the model is pushed to learn
+          the entity is to use the other entities that influence it, so the model is pushed to learn
           interactions. With \(|M| = 0\) it is the paper's OC-JEPA baseline: object-centric, but with no
           causal pressure.
         </p>
@@ -400,7 +400,7 @@
         <div class="chart-row"><span class="k">T3 two predators</span><span class="track"><span class="bar" style="width:32%"></span></span><span class="v">0.20</span></div>
         <div class="chart-row"><span class="k">T4 lesion</span><span class="track"><span class="bar" style="width:41%"></span></span><span class="v">0.26</span></div>
         <div class="chart-row"><span class="k">T5 scrambled</span><span class="track"><span class="bar" style="width:22%"></span></span><span class="v">0.14</span></div>
-        <p class="chart-legend"><span>Stage A &mdash; oracle slots, imagination skill (|M| = 1)</span></p>
+        <p class="chart-legend"><span>Stage A: oracle slots, imagination skill (|M| = 1)</span></p>
       </div>
 
       <div class="table-wrap">
@@ -470,8 +470,8 @@
       </div>
       <p>
         Rows are the entity being reconstructed; columns the entity whose history is also hidden; true pairs
-        outlined. Stage B ranks 4 of the 5 true pairs on top &mdash; wind&ndash;odour, wind&ndash;self,
-        predator&ndash;self and odour&ndash;self &mdash; missing only light&ndash;self. In stage C every value
+        outlined. Stage B ranks 4 of the 5 true pairs on top: wind&ndash;odour, wind&ndash;self,
+        predator&ndash;self and odour&ndash;self, missing only light&ndash;self. In stage C every value
         is about the same, because every slot is the same.
       </p>
 
@@ -486,7 +486,7 @@
         <p class="co-label">Caveats on the good news</p>
         <p>
           Direction isn't recovered, by design: the model learns which entities interact, not which causes
-          which. Transfer is still limited &mdash; stage A falls from 0.62 in T0 to 0.23&ndash;0.31 in T1.
+          which. Transfer is still limited: stage A falls from 0.62 in T0 to 0.23&ndash;0.31 in T1.
           And stage B used labels to build its slots, so it shows the information is in the brain, not that
           it can be found without supervision.
         </p>
@@ -505,7 +505,7 @@
           <strong>Left</strong>, the dish from above: the plume (orange), food (green), wind (grey arrow),
           the fly (blue arrow) and the spider (red). <strong>Dashed black line</strong>: where the spider
           really goes over the next 0.64&nbsp;s. <strong>Coloured dots</strong>: where each model imagines it
-          will be, growing larger further ahead &mdash; violet is stage A (oracle slots), green is stage B
+          will be, growing larger further ahead; violet is stage A (oracle slots), green is stage B
           (slots read from the brain). <strong>Top right</strong>: what the brain receives from its eyes.
           <strong>Middle and bottom right</strong>: true spider distance and sideways wind, against what each
           model imagined 0.64&nbsp;s earlier.
@@ -516,7 +516,7 @@
         <video src="t1-composition.mp4" poster="t1-composition-poster.jpg" controls loop muted playsinline
                preload="none" width="1280" height="720" aria-label="Causal-JEPA at inference in world T1"></video>
         <figcaption>
-          <b>T1 &mdash; wind and a spider together</b>, a combination never seen in training. Stage A's
+          <b>T1: wind and a spider together</b>, a combination never seen in training. Stage A's
           imagined distance follows the spider's approach; across all T1 clips its spider prediction clearly
           beats persistence (skill 0.37, against 0.16 for stage B). Stage B's imagined spider is noisier and
           pulled toward a middle distance, because the brain read-out holds the spider less cleanly.
@@ -527,7 +527,7 @@
         <video src="t3-two-predators.mp4" poster="t3-two-predators-poster.jpg" controls loop muted playsinline
                preload="none" width="1280" height="720" aria-label="Causal-JEPA at inference in world T3"></video>
         <figcaption>
-          <b>T3 &mdash; two spiders.</b> The slots describe only the nearest spider, so the model has to track
+          <b>T3: two spiders.</b> The slots describe only the nearest spider, so the model has to track
           whichever one is closest. Stage A tracks the nearest spider's distance well in this episode, though
           training never showed two spiders.
         </figcaption>
@@ -537,10 +537,10 @@
         <video src="t5-scrambled.mp4" poster="t5-scrambled-poster.jpg" controls loop muted playsinline
                preload="none" width="1280" height="720" aria-label="Causal-JEPA at inference in world T5"></video>
         <figcaption>
-          <b>T5 &mdash; scrambled mechanisms</b>: here the spider chases the food, not the fly. A model that
+          <b>T5: scrambled mechanisms</b>: here the spider chases the food, not the fly. A model that
           learned &ldquo;spiders chase flies&rdquo; should be wrong here, and that is the point. Across all
           T5 clips, spider prediction is worse than in T1 (0.37&nbsp;&rarr;&nbsp;0.27 for stage A,
-          0.16&nbsp;&rarr;&nbsp;&minus;0.02 for stage B) &mdash; the drop a model that learned how spiders
+          0.16&nbsp;&rarr;&nbsp;&minus;0.02 for stage B), the drop a model that learned how spiders
           behave should show.
         </figcaption>
       </figure>
@@ -548,7 +548,7 @@
       <h2 id="s10"><span class="hn">10 &middot; The unsolved step</span>Finding entities without labels</h2>
       <p>
         Unsupervised slot attention over the brain's activity produced <strong>six identical slots</strong>:
-        light 0.98, self 0.63, odour 0.31, predator 0.28, wind 0.20 &mdash; the same mixture in every slot.
+        light 0.98, self 0.63, odour 0.31, predator 0.28, wind 0.20, the same mixture in every slot.
         We tried four fixes in parallel.
       </p>
       <div class="table-wrap">
@@ -573,7 +573,7 @@
         <p>
           Slot attention finds objects by grouping input tokens, as in an image where a spider occupies some
           patches and the background others. Groups of neurons don't divide up that way. Every group carries
-          a mixture of light, self-motion, odour and the rest &mdash; mixed selectivity. With no grouping to
+          a mixture of light, self-motion, odour and the rest, mixed selectivity. With no grouping to
           find, the cheapest solution is for every slot to summarise everything.
         </p>
       </div>
