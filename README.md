@@ -52,3 +52,23 @@ Design tokens (colours, fonts, spacing) are the custom properties at the top of
 Posts live in `blog/<slug>/index.html` with their media beside them. To add one,
 copy an existing post folder, then add a card to `blog/index.html` and to the
 Writing section of `index.html`.
+
+## Visitor analytics
+
+`analytics.js` is wired into every page but stays dormant until you configure it.
+It sets no cookies and collects no personal data, so no consent banner is needed —
+which matters for EU and UK readers. It also skips localhost and honours Do Not Track.
+
+Pick one provider, paste the key at the top of `analytics.js`, commit, done.
+
+**Cloudflare Web Analytics** — free, unlimited, no cookies. You do not need to move
+your DNS to Cloudflare; the standalone JS beacon works on GitHub Pages.
+1. dash.cloudflare.com → Analytics & Logs → Web Analytics → Add a site → `nirodya.com`
+2. Copy the `token` value out of the snippet it shows you
+3. In `analytics.js`: `provider: 'cloudflare'`, `cloudflareToken: '<token>'`
+
+**GoatCounter** — free for personal use, open source, even lighter.
+1. goatcounter.com → sign up, choose a subdomain (e.g. `nirodya`)
+2. In `analytics.js`: `provider: 'goatcounter'`, `goatcounterSite: 'nirodya'`
+
+To switch off again, set `provider: ''`.
