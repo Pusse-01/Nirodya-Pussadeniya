@@ -11,10 +11,10 @@
 
 var ANALYTICS = {
   // 'cloudflare' | 'goatcounter' | '' to stay off
-  provider: '',
+  provider: 'cloudflare',
 
   // Cloudflare Web Analytics → the token from your site's snippet
-  cloudflareToken: '',
+  cloudflareToken: 'fa7960b7c3ba4d92afb6002d0a8a0b88',
 
   // GoatCounter → just your subdomain, e.g. 'nirodya' for nirodya.goatcounter.com
   goatcounterSite: ''
@@ -36,6 +36,7 @@ var ANALYTICS = {
   s.defer = true;
 
   if (a.provider === 'cloudflare' && a.cloudflareToken) {
+    s.type = 'module';
     s.src = 'https://static.cloudflareinsights.com/beacon.min.js';
     s.setAttribute('data-cf-beacon', JSON.stringify({ token: a.cloudflareToken }));
   } else if (a.provider === 'goatcounter' && a.goatcounterSite) {
