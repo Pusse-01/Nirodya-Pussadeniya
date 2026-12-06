@@ -8,22 +8,30 @@
 <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,200..400&family=Inter:wght@400&display=swap">
-<link rel="stylesheet" href="/styles.css">
-<style>
-  .nf{ min-height:100vh; display:grid; place-items:center; text-align:center; padding:2rem; }
-  .nf h1{ font-family:var(--serif); font-size:clamp(2.5rem,7vw,4.5rem); font-weight:300;
-          letter-spacing:-.028em; line-height:1; margin-bottom:1.25rem; }
-  .nf p{ color:var(--muted); margin-bottom:2rem; }
-</style>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,200;0,6..72,300;1,6..72,300&display=swap">
+<link rel="stylesheet" href="/site.css">
 </head>
 <body>
-<main class="nf">
-  <div>
-    <h1>Not found</h1>
-    <p>That page doesn&rsquo;t exist.</p>
-    <ul class="hero-links" style="justify-content:center"><li><a href="/">Back to nirodya.com</a></li></ul>
-  </div>
+<header class="site-h">
+  <a class="me" href="/">Nirodya Pussadeniya</a>
+  <nav aria-label="Main">
+    <a href="/thinking/">Thinking</a>
+    <a href="/research/">Research</a>
+    <a href="/blog/">Writing</a>
+    <a href="/journey/">Journey</a>
+    <a class="cv" href="/Nirodya_Pussadeniya_CV.pdf" target="_blank" rel="noopener">CV</a>
+  </nav>
+</header>
+<main id="main">
+  <article class="article">
+    <p class="eyebrow">404</p>
+    <h1>Not here.</h1>
+    <p class="dek">That page doesn’t exist. <a href="/" style="border-bottom:1px solid rgba(0,0,0,.16)">Back to the beginning</a>.</p>
+  </article>
 </main>
+<footer class="site-f">
+  <i>Nothing arises on its own.</i>
+  <span>&copy; 2026 Nirodya Pussadeniya &middot; <a href="mailto:ryanpussadeniya@gmail.com">ryanpussadeniya@gmail.com</a></span>
+</footer>
 </body>
 </html>

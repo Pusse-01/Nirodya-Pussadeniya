@@ -26,10 +26,9 @@
 <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,200..500;1,6..72,200..400&family=Inter:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,200;0,6..72,300;0,6..72,400;1,6..72,300&display=swap">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css" integrity="sha512-fHwaWebuwA7NSF5Qg/af4UeDx9XqUpYpOGgubo3yWu+b2IQR4UeQwbb42Ti7gVAjNtVoI/I9TEoYeu9omwcC6g==" crossorigin="anonymous">
-<link rel="stylesheet" href="/styles.css">
-<link rel="stylesheet" href="/blog.css">
+<link rel="stylesheet" href="/article.css">
 
 <script type="application/ld+json">
 {
@@ -49,16 +48,15 @@
 
 <a class="skip" href="#main">Skip to content</a>
 
-<header class="nav" id="nav">
-  <div class="wrap nav-in">
-    <a class="nav-name" href="/"><span>Nirodya</span> Pussadeniya</a>
-    <nav class="nav-links" aria-label="Sections">
-      <a href="/#research">Research</a>
-      <a href="/#publications">Publications</a>
-      <a href="/blog/">Writing</a>
-      <a href="/#contact">Contact</a>
-    </nav>
-  </div>
+<header class="site-h">
+  <a class="me" href="/">Nirodya Pussadeniya</a>
+  <nav aria-label="Main">
+    <a href="/thinking/">Thinking</a>
+    <a href="/research/">Research</a>
+    <a href="/blog/" aria-current="page">Writing</a>
+    <a href="/journey/">Journey</a>
+    <a class="cv" href="/Nirodya_Pussadeniya_CV.pdf" target="_blank" rel="noopener">CV</a>
+  </nav>
 </header>
 
 <main id="main">
@@ -624,14 +622,29 @@
 
 </main>
 
-<footer class="foot">
-  <div class="wrap foot-in">
-    <p>&copy; <span id="yr">2026</span> Nirodya Pussadeniya</p>
-    <p><a href="/">nirodya.com</a></p>
-  </div>
+<footer class="site-f">
+  <i>Nothing arises on its own.</i>
+  <span>&copy; <span id="yr">2026</span> Nirodya Pussadeniya &middot; <a href="mailto:ryanpussadeniya@gmail.com">ryanpussadeniya@gmail.com</a></span>
 </footer>
 
-<script src="/main.js" defer></script>
+<script>
+(function(){var r=matchMedia('(prefers-reduced-motion: reduce)').matches;
+var y=document.getElementById('yr'); if(y) y.textContent=new Date().getFullYear();
+var it=document.querySelectorAll('.reveal');
+if(r||!('IntersectionObserver' in window)){it.forEach(function(e){e.classList.add('in')});}
+else{var io=new IntersectionObserver(function(es){es.forEach(function(e,i){if(!e.isIntersecting)return;
+e.target.style.transitionDelay=Math.min(i,4)*55+'ms';e.target.classList.add('in');io.unobserve(e.target);});},
+{rootMargin:'0px 0px -8% 0px',threshold:.06}); it.forEach(function(e){io.observe(e)});}
+var links=[].slice.call(document.querySelectorAll('nav.toc a[href^="#"]'));
+if(links.length&&'IntersectionObserver' in window){
+ var tg=links.map(function(a){try{return document.querySelector(a.getAttribute('href'))}catch(e){return null}}).filter(Boolean);
+ var seen=new Set();
+ var si=new IntersectionObserver(function(es){es.forEach(function(e){e.isIntersecting?seen.add(e.target.id):seen.delete(e.target.id)});
+ var cur=tg.filter(function(t){return seen.has(t.id)})[0];
+ links.forEach(function(a){a.classList.toggle('on',!!cur&&a.getAttribute('href')==='#'+cur.id)});},
+ {rootMargin:'-12% 0px -70% 0px'}); tg.forEach(function(t){si.observe(t)});}
+})();
+</script>
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js" integrity="sha512-LQNxIMR5rXv7o+b1l8+N1EZMfhG7iFZ9HhnbJkTp4zjNr5Wvst75AqUeFDxeRUa7l5vEDyUiAip//r+EFLLCyA==" crossorigin="anonymous"></script>
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js" integrity="sha512-iWiuBS5nt6r60fCz26Nd0Zqe0nbk1ZTIQbl3Kv7kYsX+yKMUFHzjaH2+AnM6vp2Xs+gNmaBAVWJjSmuPw76Efg==" crossorigin="anonymous"
         onload="renderMathInElement(document.body,{delimiters:[{left:'$$',right:'$$',display:true},{left:'\\(',right:'\\)',display:false}],throwOnError:false});"></script>

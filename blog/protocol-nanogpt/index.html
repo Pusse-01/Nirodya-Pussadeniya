@@ -1,0 +1,669 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Training a GPT across 8 GPUs over home internet in under an hour — Nirodya Pussadeniya</title>
+<link rel="canonical" href="https://nirodya.com/blog/protocol-nanogpt/">
+<meta name="description" content="How I split a 203M-parameter GPT across eight GPUs joined by 200 Mb/s links, compressed what they say to each other from 3,072 to 18 bytes per token, and kept them busy while they waited.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,200;0,6..72,300;0,6..72,400;1,6..72,300&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<style>
+/* Matches nirodya.com: warm paper, near-black ink, Newsreader for reading, Inter for labels, no colour.
+   Figures are drawn in ink and grey only: solid ink = forward (activations), grey = backward (gradients). */
+:root{--paper:#FAFAF8;--ink:#111111;--body:#3A3A3A;--soft:#6B6B6B;--faint:#9A9A93;--line:rgba(0,0,0,.12);--well:#F1F0EB;--grey:#B9B9B1}
+*{box-sizing:border-box}
+html{scroll-padding-top:24px}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:Newsreader,Georgia,serif;-webkit-font-smoothing:antialiased}
+a{color:var(--ink);text-decoration:underline;text-decoration-color:rgba(0,0,0,.2);text-underline-offset:4px;transition:color .2s}
+a:hover{color:var(--soft)}
+p{margin:0}
+.sans{font-family:Inter,system-ui,sans-serif}
+
+/* site chrome */
+.site-h{max-width:1160px;margin:0 auto;padding:24px 32px 0;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;font-family:Inter,system-ui,sans-serif}
+.site-h .me{padding:10px 0;font-size:14px;font-weight:500;letter-spacing:-.005em;text-decoration:none}
+.site-h nav{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+.site-h nav a{padding:10px 12px;font-size:13px;color:var(--soft);text-decoration:none}
+.site-h nav a[aria-current=page]{color:var(--ink)}
+.site-h nav a.cv{margin-left:8px;padding:9px 16px;border:1px solid rgba(0,0,0,.16);border-radius:999px;color:var(--ink)}
+.site-f{max-width:1160px;margin:0 auto;padding:20px 32px 28px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;font-family:Inter,system-ui,sans-serif;font-size:12px;color:var(--soft);border-top:1px solid var(--line)}
+.site-f i{font-family:Newsreader,Georgia,serif;font-size:15px;font-weight:300;color:#515151}
+.site-f a{color:var(--soft)}
+
+/* article */
+article{padding:56px 32px 72px}
+.col{max-width:680px;margin-inline:auto}
+.wide{max-width:1040px;margin-inline:auto}
+.eyebrow{font-family:Inter,system-ui,sans-serif;font-size:12px;letter-spacing:.16em;text-transform:uppercase;color:var(--soft)}
+h1{margin:18px 0 0;font-size:clamp(38px,4.4vw,58px);line-height:1.05;font-weight:300;letter-spacing:-.025em}
+.dek{margin-top:22px;font-size:clamp(22px,2.1vw,28px);line-height:1.38;font-weight:200;color:var(--ink)}
+.meta{margin-top:26px;display:flex;gap:10px 22px;flex-wrap:wrap;font-family:Inter,system-ui,sans-serif;font-size:13px;color:var(--soft)}
+.meta a{color:var(--body)}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:28px;margin:44px auto 0;padding:26px 0;border-block:1px solid var(--line)}
+.figs b{display:block;font-weight:300;font-size:clamp(30px,3.2vw,42px);line-height:1;letter-spacing:-.02em;white-space:nowrap}
+.figs span{display:block;margin-top:10px;font-family:Inter,system-ui,sans-serif;font-size:13px;color:var(--soft);line-height:1.45}
+
+.prose p,.prose li{font-size:19px;line-height:1.72;font-weight:300;color:var(--body)}
+.prose p+p{margin-top:18px}
+.prose strong{font-weight:400;color:var(--ink)}
+.prose em{font-style:italic}
+.prose ul,.prose ol{padding-left:1.2em;margin:18px 0}
+.prose li+li{margin-top:10px}
+section{margin-top:84px}
+h2{margin:10px 0 22px;font-size:clamp(28px,2.8vw,36px);line-height:1.12;font-weight:300;letter-spacing:-.02em}
+h3{margin:40px 0 12px;font-size:23px;line-height:1.25;font-weight:400;letter-spacing:-.01em}
+.num{font-family:Inter,system-ui,sans-serif;font-size:12px;letter-spacing:.16em;text-transform:uppercase;color:var(--soft)}
+.eq{overflow-x:auto;overflow-y:hidden;margin:22px 0;padding:4px 0;color:var(--ink)}
+.katex{font-size:1.08em}
+
+.plain{margin:28px 0;padding:20px 24px;background:var(--well);border-radius:6px}
+.plain .lab{font-family:Inter,system-ui,sans-serif;font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--soft);margin-bottom:8px}
+.plain p{font-size:18px;line-height:1.65;font-weight:300;color:var(--ink)}
+.plain p+p{margin-top:10px}
+
+.terms{display:grid;grid-template-columns:minmax(0,9.5em) minmax(0,1fr);gap:10px 20px;margin:26px 0;padding:22px 0;border-block:1px solid var(--line)}
+.terms dt{font-family:Inter,system-ui,sans-serif;font-size:13px;font-weight:500;color:var(--ink);padding-top:3px}
+.terms dd{margin:0;font-size:17px;line-height:1.55;font-weight:300;color:var(--body)}
+@media(max-width:560px){.terms{grid-template-columns:1fr}.terms dd{margin-bottom:8px}}
+
+figure{margin:40px 0}
+figcaption{margin-top:12px;font-family:Inter,system-ui,sans-serif;font-size:13px;line-height:1.55;color:var(--soft);max-width:680px}
+.wide figcaption{margin-inline:auto}
+.frame{background:#fff;border:1px solid var(--line);border-radius:6px;padding:clamp(12px,2vw,22px)}
+svg{display:block}
+svg text{font-family:Inter,system-ui,sans-serif}
+.fig{position:relative}
+.fig>svg{width:100%;height:auto}
+
+.rows{display:grid;gap:9px;font-family:Inter,system-ui,sans-serif}
+.row{display:grid;grid-template-columns:minmax(9em,16em) minmax(0,1fr) 5.2em;gap:14px;align-items:center;font-size:13.5px;color:var(--body)}
+.row .bar{height:14px;border-radius:2px;background:var(--ink)}
+.row .bar.g{background:var(--grey)}
+.row .v{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;color:var(--ink)}
+.track{position:relative;height:14px;background:var(--well);border-radius:2px}
+.track .ok{position:absolute;top:-3px;bottom:-3px;border-inline:1px dashed var(--faint)}
+.track .bar{position:absolute;left:0;top:0}
+@media(max-width:560px){.row{grid-template-columns:minmax(0,7.5em) minmax(0,1fr) 4.4em;font-size:12.5px}}
+
+table{border-collapse:collapse;width:100%;font-family:Inter,system-ui,sans-serif;font-size:14px;color:var(--body)}
+th,td{text-align:left;padding:11px 12px 11px 0;border-bottom:1px solid var(--line);vertical-align:top;line-height:1.45}
+th{font-weight:500;color:var(--ink);font-size:12px;letter-spacing:.08em;text-transform:uppercase}
+td.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;color:var(--ink)}
+.scroll{overflow-x:auto}
+@media(max-width:600px){.stack thead{display:none}.stack tr{display:grid;padding:10px 0;border-bottom:1px solid var(--line)}.stack td{border:0;padding:2px 0}.stack td:first-child{color:var(--ink);font-weight:500}}
+
+.glance{margin:40px 0 0}
+.glance ol{list-style:none;padding:0;margin:14px 0 0;display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:18px 28px;counter-reset:g}
+.glance li{counter-increment:g;font-size:17px;line-height:1.55;font-weight:300;color:var(--body);padding-top:12px;border-top:1px solid var(--ink)}
+.glance li::before{content:counter(g,decimal-leading-zero);display:block;font-family:Inter,system-ui,sans-serif;font-size:12px;color:var(--soft);margin-bottom:6px}
+.glance strong{font-weight:400;color:var(--ink)}
+.toc{margin:44px 0 0;padding:0;list-style:none;display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:6px 24px;font-family:Inter,system-ui,sans-serif;font-size:13.5px}
+.toc a{text-decoration:none;color:var(--body);display:flex;gap:10px;padding:5px 0}
+.toc a span{color:var(--faint);font-variant-numeric:tabular-nums}
+.toc a:hover{color:var(--ink)}
+
+/* token-trip animation controls */
+.tt-bar{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px 22px;align-items:start;margin-top:18px}
+.tt-n{font-weight:200;font-size:46px;line-height:1;min-width:1.2em}
+.tt-cap .tt-t{margin:2px 0 6px;font-weight:400;font-size:21px;letter-spacing:-.01em}
+.tt-cap p{font-size:17px;line-height:1.6;font-weight:300;color:var(--body)}
+.tt-ctl{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.tt-ctl button,.tt-dots button{font:500 13px Inter,system-ui,sans-serif;color:var(--ink);background:transparent;border:1px solid rgba(0,0,0,.16);border-radius:999px;padding:7px 15px;cursor:pointer}
+.tt-ctl button:hover,.tt-dots button:hover{border-color:var(--ink)}
+.tt-dots{display:flex;gap:6px;margin-top:14px;flex-wrap:wrap}
+.tt-dots button{width:32px;height:32px;padding:0;color:var(--soft)}
+.tt-dots button[aria-current=true]{background:var(--ink);border-color:var(--ink);color:#fff}
+@media(max-width:700px){.tt-bar{grid-template-columns:auto minmax(0,1fr)}.tt-ctl{grid-column:1/-1;justify-content:flex-start}}
+
+.pk{animation:fw var(--t) linear infinite;animation-delay:var(--dl)}
+@keyframes fw{0%{transform:translateX(0);opacity:0}10%{opacity:1}90%{opacity:1}100%{transform:translateX(var(--d));opacity:0}}
+@media(prefers-reduced-motion:reduce){.pk{animation:none;opacity:1}}
+.endnote{margin-top:84px;padding-top:24px;border-top:1px solid var(--line);font-family:Inter,system-ui,sans-serif;font-size:13px;line-height:1.6;color:var(--soft)}
+.endnote p+p{margin-top:10px}
+</style>
+</head>
+<body>
+
+<header class="site-h">
+  <a class="me" href="/">Nirodya Pussadeniya</a>
+  <nav aria-label="Main">
+    <a href="/thinking/">Thinking</a>
+    <a href="/research/">Research</a>
+    <a href="/blog/" aria-current="page">Writing</a>
+    <a href="/journey/">Journey</a>
+    <a class="cv" href="/Nirodya_Pussadeniya_CV.pdf" target="_blank" rel="noopener">CV</a>
+  </nav>
+</header>
+
+<article>
+ <div class="col">
+  <p class="eyebrow">Pluralis Protocol NanoGPT · Distributed training · December 2026</p>
+  <h1>Training a GPT across 8 GPUs over home internet in under an hour</h1>
+  <p class="dek">How I split a language model across eight GPUs joined by home-speed internet links, shrank what they say to each other from 3,072 bytes to 18 bytes per word-piece, and kept every GPU busy while it waited.</p>
+  <div class="meta"><span>About 10 minutes to read</span><a href="https://github.com/Pusse-01/protocol-nanogpt-under-an-hour">Code on GitHub</a></div>
+ </div>
+
+ <div class="wide">
+  <div class="glance">
+   <p class="eyebrow">At a glance</p>
+   <ol>
+    <li><strong>Split the model across 8 GPUs</strong>, like stations on an assembly line, joined by home-internet links (200 Mb/s, 50 ms).</li>
+    <li><strong>Shrink every message 170×.</strong> Each token's 768 numbers become 24 numbers, rounded to 3 bits: 11 bytes forward, 7 bytes back.</li>
+    <li><strong>Never let a GPU wait.</strong> Work flows through the line continuously instead of in lock-step.</li>
+    <li><strong>Win back the lost accuracy</strong> with tricks that help the model learn more from each batch.</li>
+   </ol>
+  </div>
+  <figure id="tt">
+   <div class="frame"><svg id="ttsvg" viewBox="0 0 1200 650" role="img" aria-label="Animated diagram: a token's 768-number hidden state is compressed to 24 coordinates and 9 bytes, sent over a 200 Mb/s link, rebuilt on the next GPU, and its gradient returns as 7 bytes"></svg></div>
+   <div class="tt-bar">
+    <div class="tt-n" id="ttn">1</div>
+    <div class="tt-cap" aria-live="polite"><p id="ttt" class="tt-t"></p><p id="ttx"></p></div>
+    <div class="tt-ctl"><button id="ttprev" aria-label="Previous step">←</button><button id="ttplay">Pause</button><button id="ttnext" aria-label="Next step">→</button></div>
+   </div>
+   <div class="tt-dots" id="ttdots"></div>
+   <figcaption>The whole design at a glance. Top strip: the eight GPUs and how many numbers per token cross each link. Below: one token, “sat”, crossing link 3, from GPU 3 to GPU 4 and back. Press a number to stop on a step. Bar heights are illustrative; byte counts, widths and rounding levels are the real design.</figcaption>
+  </figure>
+  <div class="figs">
+   <div><b>≈ 48–57 min</b><span>time to reach the target loss with the final design</span></div>
+   <div><b>3,072 → 18 B</b><span>bytes per token crossing a typical link, before and after compression</span></div>
+   <div><b>2.12 → ≈ 0.8 s</b><span>seconds per training step, first design vs final</span></div>
+  </div>
+ </div>
+
+ <div class="col">
+  <ol class="toc">
+   <li><a href="#why"><span>01</span>Why this problem</a></li>
+   <li><a href="#setup"><span>02</span>The setup</a></li>
+   <li><a href="#score"><span>03</span>The score</a></li>
+   <li><a href="#wire"><span>04</span>The wire</a></li>
+   <li><a href="#codec"><span>05</span>Compression</a></li>
+   <li><a href="#schedule"><span>06</span>Keeping GPUs busy</a></li>
+   <li><a href="#layout"><span>07</span>Where the layers go</a></li>
+   <li><a href="#steps"><span>08</span>Learning more per step</a></li>
+   <li><a href="#projection"><span>09</span>Putting it together</a></li>
+   <li><a href="#ngram"><span>10</span>One more lever</a></li>
+   <li><a href="#dead"><span>11</span>What did not work</a></li>
+   <li><a href="#method"><span>12</span>How I worked</a></li>
+  </ol>
+ </div>
+
+ <!-- 01 -->
+ <section id="why" class="col prose">
+  <p class="num">01</p>
+  <h2>Why train a model over home internet?</h2>
+  <p>Large language models are trained today inside a few data centres, on thousands of GPUs joined by networks that move hundreds of gigabytes per second. Whoever owns those buildings decides which models exist. A different future is one where many people contribute GPUs from wherever they are, and train a model together over the ordinary internet.</p>
+  <p>The obstacle is bandwidth. A home connection moves about 200 megabits per second, roughly a thousand times less than the links inside a training cluster, and every message also waits about 50 milliseconds to arrive. Training methods built for data centres simply stall on such links.</p>
+  <p>Pluralis Research turned this into a competition, Protocol NanoGPT: train a fixed GPT model to a fixed quality as fast as possible, with eight GPUs that can only talk to each other through simulated home-internet links. The official baseline would take about 81 hours. This essay walks through how I brought a design down to about 48 minutes, with the reasoning and the arithmetic behind each step.</p>
+ </section>
+
+ <!-- 02 -->
+ <section id="setup" class="col prose">
+  <p class="num">02</p>
+  <h2>The setup: an assembly line of GPUs</h2>
+  <p>The model is a 203-million-parameter GPT. It reads text as <strong>tokens</strong> (word pieces, about 50,000 kinds) and learns to predict the next one. Inside, every token is represented by a list of 768 numbers, its <strong>hidden state</strong>, which a stack of <strong>transformer blocks</strong> refines one block at a time.</p>
+  <p>The competition splits that stack across eight GPUs, like stations on an assembly line. This is called <strong>pipeline parallelism</strong>. GPU 1 runs the first block(s) and passes its hidden states to GPU 2, which runs the next block(s), and so on to GPU 8, which makes the prediction and measures the error. Learning then runs the line in reverse: GPU 8 computes how each number should change (the <strong>gradient</strong>) and sends that back to GPU 7, and so on to GPU 1.</p>
+  <p>So every link between two GPUs carries two kinds of traffic: hidden states going forward and gradients coming back. Both have to fit through a 200 Mb/s pipe.</p>
+ </section>
+
+ <!-- 03 -->
+ <section id="score" class="col prose">
+  <p class="num">03</p>
+  <h2>The score is a product, so attack both factors</h2>
+  <p>The competition measures the time to reach the target loss:</p>
+  <div class="eq">$$T \;=\; S \times \tau$$</div>
+  <p>Here \(S\) is the number of training steps needed to reach a validation loss of 3.276, and \(\tau\) is how many seconds one step takes when every message pays the cost of a 200 Mb/s, 50 ms link. Data, batch size and model size are fixed for everyone.</p>
+  <p>Every idea in this essay lowers one of the two factors. Sending fewer bytes, waiting less, or computing faster lowers \(\tau\). Helping the model learn more from each batch lowers \(S\). The catch is that most ideas that help one factor hurt the other.</p>
+ </section>
+
+ <!-- 04 -->
+ <section id="wire" class="col prose">
+  <p class="num">04</p>
+  <h2>How slow is the wire?</h2>
+  <p>Start with the raw numbers. One hidden state is 768 numbers, stored in 2 bytes each, so 1,536 bytes per token. The gradient coming back is the same size, so each token costs 3,072 bytes per link per step. A step is 524,288 tokens:</p>
+  <div class="eq">$$524{,}288 \times 3{,}072\ \text{B} \approx 1.61\ \text{GB per link per step}, \qquad \frac{1.61 \times 8\ \text{Gbit}}{0.2\ \text{Gbit/s}} \approx 64\ \text{s}.$$</div>
+  <p>A minute of waiting per step, on every link, before any computing happens. A GPU does the arithmetic for its share of a step in well under a second. The network, not the GPUs, sets the pace.</p>
+  <figure>
+   <div class="frame"><div class="fig" id="bytes" role="img" aria-label="Bytes through one link per step, to scale: 1.61 gigabytes uncompressed, 64 seconds; 9.4 megabytes in the final design, 0.38 seconds"></div></div>
+   <figcaption>Bytes through one link per training step, drawn to scale. The final design's bar is a sliver: 9.4 MB instead of 1.61 GB.</figcaption>
+  </figure>
+
+  <h3>Write down the meter exactly</h3>
+  <p>The competition's network meter is fixed code that every entry must use, so I read it and wrote its cost as a formula. A message of \(b\) bits costs its transfer time plus the latency, and all messages arriving at one GPU queue on a single incoming wire:</p>
+  <div class="eq">$$t_{\text{msg}} = \frac{b}{2\times10^{8}} + 0.05\ \text{s}, \qquad t_{\text{wire}}(r) = \sum_{\text{messages into GPU } r} t_{\text{msg}}.$$</div>
+  <p>Two consequences follow. First, <strong>bytes matter</strong>: every byte per token costs 524,288 bytes per step. Second, <strong>message count matters</strong>: every message pays 50 ms no matter how small. If a step is cut into \(M\) microbatches, a middle GPU receives \(M\) forward and \(M\) backward messages, so latency alone costs \(2M \times 0.05\) seconds. With \(M = 2\) that is 0.2 s per step; with \(M = 8\) it is 0.8 s.</p>
+
+  <h3>Wire time adds to compute time</h3>
+  <p>The first run on real H100s taught a second lesson. The meter simulates the delay by making the sending thread wait, so waiting on the wire and computing do not overlap unless the schedule always has other work queued. A simple model fitted that run:</p>
+  <div class="eq">$$\tau \approx \frac{M\,(7\,t_{\text{hop}} + 8\,t_{c})}{D_0}$$</div>
+  <p>Here \(t_{\text{hop}}\) is the wire time of one microbatch across one link, \(t_c\) is the compute time of one microbatch on one GPU, and \(D_0\) is how many microbatches the first GPU keeps in flight. Seven hops and eight stages make one trip down the line. For the first design, with \(M = 4\), \(t_{\text{hop}} = 0.195\) s, \(t_c = 0.175\) s and \(D_0 = 8\):</p>
+  <div class="eq">$$\tau \approx \frac{4\,(7 \times 0.195 + 8 \times 0.175)}{8} = 1.38\ \text{s},$$</div>
+  <p>which is what the H100s measured. The formula names three levers: send fewer bytes (smaller \(t_{\text{hop}}\)), send fewer messages (smaller \(M\)), and keep more work in flight (larger \(D_0\)). The next three sections pull them in turn.</p>
+ </section>
+
+ <!-- 05 -->
+ <section id="codec" class="prose">
+  <div class="col">
+   <p class="num">05</p>
+   <h2>Compression: from 768 numbers to 9 bytes</h2>
+   <p>The biggest lever is the size of each message. The animation at the top of this essay follows one token, “sat”, across one link, from GPU 3 to GPU 4 and back. This section explains the reasoning behind each of its stages.</p>
+  </div>
+  <div class="col">
+   <p>The sender transmits only</p>
+   <div class="eq">$$c = \operatorname{Q}\!\left(\frac{U^{\top}(h - a_{x})}{\lVert U^{\top}(h-a_{x})\rVert/\sqrt{K}}\right), \qquad \hat h = U\hat c + a_{x},$$</div>
+   <p>where \(h\) is the 768-number hidden state, \(x\) is the token's id, \(a_x\) is a learned vector for that token, \(U\) is a fixed 768 × \(K\) matrix shared by every GPU, and \(\operatorname{Q}\) rounds each number to a few bits. The receiver rebuilds \(\hat h\). Each piece earned its place.</p>
+
+   <h3>The token id is free</h3>
+   <p>Every GPU can read the same batch of text from its own disk, so the receiver already knows which token each position holds. The id never crosses the wire.</p>
+
+   <h3>Subtract what the receiver can guess: the anchor</h3>
+   <p>Much of a hidden state just says which token this is. Since the receiver knows the token, both sides keep a learned table of one vector per token, \(a_x\), and only the difference \(h - a_x\) is sent. That difference carries what the token means <em>in this context</em>, which is the part the receiver cannot guess. This single change closed most of the gap between compressed and uncompressed training (about 0.09 in loss at step 1,500).</p>
+
+   <h3>Keep 24 directions out of 768: one shared basis</h3>
+   <p>\(U\) has 24 orthonormal columns (40 on the last link). Multiplying by \(U^{\top}\) keeps the components of the residual along those 24 directions and drops the rest; multiplying by \(U\) on the far side puts them back into 768-number form. The reduction from 768 to 24 is the largest saving in the design.</p>
+   <p>The basis must be <strong>the same on every link</strong>. I first tried a different random basis on each link. Each hop then kept a different 24-dimensional slice, the information that survived shrank to 12% of its size after seven hops, and training collapsed to a loss of about 7.5. With one shared \(U\), the slice kept by link 1 is the slice kept by link 7, and the signal passes through intact.</p>
+
+   <h3>Round each number to 3 bits, well</h3>
+   <p>The 24 coordinates are still 16-bit numbers. Rounding them to fewer bits is <strong>quantisation</strong>. The sender first divides them by their root-mean-square, so every token's coordinates have the same scale and look roughly like a bell curve. For a bell curve, the best set of 8 rounding levels is not evenly spaced: the Lloyd–Max levels sit closer together near zero, where most values fall:</p>
+   <div class="eq">$$\pm\{0.245,\ 0.756,\ 1.344,\ 2.152\}.$$</div>
+   <p>Each coordinate becomes a 3-bit index into that list: 24 × 3 bits = 72 bits = 9 bytes, plus a 2-byte scale so the receiver can undo the normalisation.</p>
+   <p>Why 24 directions at 3 bits rather than, say, 12 directions at 6 bits? Information theory says each extra bit divides the rounding error by four, \(D(R) \propto 2^{-2R}\), so bits have quickly diminishing returns. The experiments showed the same thing: doubling the bits per token improved loss by only about 0.03, while dropping directions hurt far more. At equal bytes, more directions at fewer bits won every comparison down to 3 bits forward and 2 bits back.</p>
+
+   <h3>Gradients going back: rounding without bias</h3>
+   <p>The gradient on the same 24 directions goes back to GPU 3. Here the rounding is even harder, to 2 bits, using a method called EDEN: rotate the vector randomly, then round each value up or down at random, with probabilities chosen so the average equals the true value:</p>
+   <div class="eq">$$\mathbb{E}[\hat g] = g.$$</div>
+   <p>That property matters more than precision. Training adds up gradients over thousands of steps. Errors that are random in sign cancel out over that sum; errors that always lean one way accumulate. An early version of the rounding leaned one way and slowly drifted. Unbiased 2-bit codes cost little in loss. Six bytes of codes plus a 1-byte log-scale make 7 bytes back.</p>
+
+   <h3>The byte count</h3>
+   <div class="scroll"><table>
+    <thead><tr><th>Per token</th><th>Uncompressed</th><th>Links 1–6</th><th>Link 7</th></tr></thead>
+    <tbody>
+     <tr><td>Forward (hidden state)</td><td class="n">1,536 B</td><td class="n">9 B + 2 B scale</td><td class="n">15 B + 2 B scale</td></tr>
+     <tr><td>Backward (gradient)</td><td class="n">1,536 B</td><td class="n">6 B + 1 B scale</td><td class="n">10 B + 1 B scale</td></tr>
+     <tr><td>Total</td><td class="n">3,072 B</td><td class="n">18 B</td><td class="n">28 B</td></tr>
+    </tbody>
+   </table></div>
+   <p>That is about 170 times fewer bytes than the raw traffic. A step's worth of forward traffic on one link (two microbatches of 262,144 tokens at 11 bytes each) now takes about 0.12 s per message on the wire, plus the 50 ms latency.</p>
+  </div>
+ </section>
+
+ <!-- 06 -->
+ <section id="schedule" class="col prose">
+  <p class="num">06</p>
+  <h2>Keeping every GPU busy</h2>
+  <p>Compression shrinks each message, but the GPUs still wait for each other. In a <strong>synchronous</strong> pipeline, a step's microbatches go down the line, then the gradients come all the way back, and only then does the next step start. While the first microbatch is still at GPU 1, GPUs 2–8 have nothing to do. That idle time is called the <strong>bubble</strong>, and with eight stages and slow links it is most of the step.</p>
+  <figure>
+   <div class="frame"><div class="fig" id="gantt" role="img" aria-label="Two timelines of 8 GPUs. Synchronous: work forms a diagonal with large idle triangles. Asynchronous: after a short start, every GPU is busy every moment."></div></div>
+   <figcaption>Each row is a GPU, time runs left to right. Black: forward work. Grey: backward work. Blank: idle. Schematic, eight stages, four microbatches.</figcaption>
+  </figure>
+  <p>The final design runs the pipeline <strong>asynchronously</strong>. Each step's \(M = 2\) microbatches flow continuously, the pipeline never drains between steps, and each GPU may hold 3 extra microbatches in flight beyond the minimum. Stage \(r\) (counting from 0) keeps</p>
+  <div class="eq">$$D_r = (P - r) + a, \qquad P = 8,\; a = 3$$</div>
+  <p>microbatches in flight. Each GPU then works on whatever has arrived, forward or backward, picking the one that was sent earliest (“greedy” scheduling), instead of following a fixed order that stalls whenever one message is late.</p>
+
+  <h3>The price: stale gradients</h3>
+  <p>If GPU 1 keeps updating its weights while older microbatches are still travelling, the gradient that finally arrives was computed for weights that have since changed. At stage \(r\) the gradient is about</p>
+  <div class="eq">$$\delta_r \approx \frac{D_r}{M} = \frac{(8-r)+3}{2}\ \text{steps old},$$</div>
+  <p>5.5 steps at the first stage and 1.5 at the last. To keep each microbatch consistent, every GPU stores the exact weight version a microbatch used on its way forward and reuses it on the way back (<strong>weight stashing</strong>).</p>
+  <div class="plain"><p class="lab">In plain words</p><p>The early GPUs learn from feedback that is a few steps out of date, like steering a car by looking at where it was five seconds ago. It works if the steering is gentle, and it costs a little accuracy.</p></div>
+  <p>That cost was measured. Asynchrony with four microbatches added about 0.036 to the loss compared with a synchronous run. Moving to two microbatches with narrower links trailed the four-microbatch reference by 0.006 at step 1,000, growing to 0.035 by step 2,000. It is still worth paying: two microbatches halve the latency bill, and the narrower links halve the bytes.</p>
+ </section>
+
+ <!-- 07 -->
+ <section id="layout" class="col prose">
+  <p class="num">07</p>
+  <h2>Where the layers go</h2>
+  <p>The rules require each GPU to hold between 5% and 25% of the model's body parameters (everything except the embedding tables and output heads). Deeper models learn more per step, so the design puts one block on each of the first five GPUs and four blocks on each of the last three, as close to the 25% cap as the rule allows. That is 17 blocks in all.</p>
+  <figure>
+   <div class="frame"><div class="rows" id="share"></div></div>
+   <figcaption>Share of body parameters per GPU (116.2M body parameters). Dashed lines mark the rule's 5–25% range.</figcaption>
+  </figure>
+  <p>The layout has a cost. GPU 8 now does four blocks plus the output head, a 50,304 × 768 matrix multiply for every token, to score every possible next token. On H100s its compute took about 0.79 s per step, longer than any wire. A pipeline runs at the speed of its slowest station.</p>
+  <p>So GPU 8 runs its matrix multiplies in <strong>FP8</strong>, 8-bit floating point (e4m3 forward, e5m2 for gradients, one scale per tensor), which H100s compute about twice as fast as 16-bit. Counting the parts that stay in 16-bit, the estimate assumes a 25% saving on GPU 8, which brings it under the busiest wire:</p>
+  <div class="eq">$$0.79\ \text{s} \times 0.75 \approx 0.59\ \text{s} \;<\; t_{\text{wire}}(\text{GPU 7}) \approx 0.66\ \text{s}.$$</div>
+  <p>The busiest wire is GPU 7's incoming one: two forward messages from GPU 6 and two gradient messages from GPU 8, each about 262,144 tokens × 11 bytes, or 0.115 s of transfer plus 0.05 s of latency. Four of them make 0.66 s. Link 7, into the last stage, also carries 40 coordinates instead of 24, because bandwidth spent where the model makes its prediction buys the most accuracy.</p>
+  <figure>
+   <div class="frame"><div class="rows" id="budget"></div></div>
+   <figcaption>Per-step time budget of the final design. The official step adds a refill pause after each 10-step timing window.</figcaption>
+  </figure>
+ </section>
+
+ <!-- 08 -->
+ <section id="steps" class="col prose">
+  <p class="num">08</p>
+  <h2>Learning more per step</h2>
+  <p>Compression and staleness add a little loss at every step, so the other half of the work was raising how much the model learns from each batch, lowering \(S\). Each change was measured at matched steps against the same reference, and kept only if the gain held.</p>
+  <ul>
+   <li><strong>Per-stage token tables.</strong> The anchors from section 05. Each GPU learns its own low-rank table of token vectors, so it knows which token it holds without relying on the compressed message.</li>
+   <li><strong>Context across rows.</strong> Text arrives as rows of 1,024 tokens. Attention treats 256 consecutive rows as one long sequence, masked at document boundaries, with a window that grows during training. Each token sees more context at no cost on the wire.</li>
+   <li><strong>N-gram hints with learned trust.</strong> Every GPU keeps a table of which token followed each 3-, 5-, 8-, 12- and 20-token phrase in text it has already trained on, lagged 8 steps so a batch never sees its own answers. The model learns how much to trust each hint from the phrase length, how often it was seen, and how consistent it was.</li>
+   <li><strong>Value embeddings and partial key offset.</strong> Six blocks get an extra per-token table added to their attention values, and half of each attention key is taken from the previous token, which makes “what came just before” easy to look up.</li>
+   <li><strong>Logit rescaling and NorMuon.</strong> The output scores are squashed as \(23\,\sigma\!\big((z+5)/7.5\big)\), and the optimiser (Muon) normalises each neuron's update. Both come from the public NanoGPT speedrun records.</li>
+   <li><strong>Momentum tuned for delay.</strong> With gradients five steps stale, a final Muon momentum of 0.95 beat 0.99 by 0.010 at step 1,500, though the lead shrank to 0.003 by step 1,875.</li>
+  </ul>
+  <figure>
+   <div class="frame"><div class="rows" id="ledger"></div></div>
+   <figcaption>Measured effect on validation loss at matched steps (step in brackets). Black: gains kept in the design. Grey: costs accepted for speed. Lower is better.</figcaption>
+  </figure>
+ </section>
+
+ <!-- 09 -->
+ <section id="projection" class="col prose">
+  <p class="num">09</p>
+  <h2>Putting it together: under an hour</h2>
+  <p>Both factors of the score, estimated from measurements:</p>
+  <div class="eq">$$\begin{aligned}
+  \tau &\approx 0.80\text{–}0.88\ \text{s per step}\\
+  S &\approx 3{,}600\text{–}3{,}900\ \text{steps}\\
+  T &= S\,\tau \approx 2{,}900\text{–}3{,}430\ \text{s} \approx 48\text{–}57\ \text{min}
+  \end{aligned}$$</div>
+  <p>The step time comes from the budget in section 07: the busiest wire (0.66 s) plus the refill pause at each timing window. The step count comes from the loss curve below: the same recipe reached 3.285 at step 3,500, just 0.009 above the target, and a slightly longer schedule crosses it.</p>
+  <figure>
+   <div class="frame"><div class="fig" id="loss" role="img" aria-label="Validation loss against training step. The measured curve falls from 4.26 at step 125 to 3.44 at step 1,875; the reference run continues to 3.285 at step 3,500; the target 3.276 is crossed in the shaded band at 3,600 to 3,900 steps."></div></div>
+   <figcaption>Solid: measured loss of the closest replica run (same recipe and schedule, links 24–56 wide, no FP8). Dashed: the same recipe's reference run to step 3,500. Shaded: where the estimate puts the crossing of the target.</figcaption>
+  </figure>
+  <p>For comparison, the first complete design, with four microbatches, 88-wide links and no FP8, ran on 8 H100s at 2.12 s per step for 2,650 steps: 1 hour 34 minutes. The final design needs more steps, because it compresses harder and its gradients are staler, but each step is 2.5 times faster, and the product is what counts.</p>
+ </section>
+
+ <!-- 10 -->
+ <section id="ngram" class="col prose">
+  <p class="num">10</p>
+  <h2>One more lever: a counting model at evaluation</h2>
+  <p>A neural network is good at general patterns but forgets exact phrases. A simple counting model, which just remembers what followed each phrase in the training text, is the opposite. Mixing the two predictions gives the best of both:</p>
+  <div class="eq">$$P(w) = (1-\lambda_b)\,p_{\text{net}}(w) + \lambda_b\,p_{\text{ng}}(w), \qquad p_k(w) = \frac{c_k(w) + \beta\,p_{k-1}(w)}{C_k + \beta}.$$</div>
+  <p>The counting model \(p_{\text{ng}}\) looks at the longest matching phrase: \(c_k(w)\) is how often token \(w\) followed the last \(k\) tokens, \(C_k\) is how often those \(k\) tokens appeared at all, and when a phrase is rare the estimate leans on the shorter phrase \(p_{k-1}\). The weight \(\lambda_b\) is learned separately for each bucket of phrase length and count, on training batches held out from the counts. Only text the model has already trained on is counted; validation text never is.</p>
+  <p>On a public checkpoint sitting exactly at the target loss, the mixture lowered validation loss by 0.052 with counts from 0.9 billion tokens and by 0.064 with 1.4 billion, worth several hundred training steps. It is not included in the estimate above.</p>
+ </section>
+
+ <!-- 11 -->
+ <section id="dead" class="col prose">
+  <p class="num">11</p>
+  <h2>What did not work, and why</h2>
+  <p>Most ideas lost within a few hundred steps. Stopping them early kept the GPUs free for the next one, and the reasons they failed shaped the design that survived.</p>
+  <div class="scroll"><table class="stack">
+   <thead><tr><th>Idea</th><th>Result</th><th>Why it failed</th></tr></thead>
+   <tbody id="deadrows"></tbody>
+  </table></div>
+ </section>
+
+ <!-- 12 -->
+ <section id="method" class="col prose">
+  <p class="num">12</p>
+  <h2>How I worked to save my pocket money</h2>
+  <p>Renting eight H100s for every experiment would have been slow and expensive, so most of the work ran on three cheaper tools.</p>
+  <ul>
+   <li><strong>Replicas for loss.</strong> A single-GPU copy of the pipeline that reproduces the compression, the anchors and the exact staleness of each stage. It made it possible to test ideas on one A100 at about 18 s per step and compare loss curves at matched steps.</li>
+   <li><strong>A model for time.</strong> An event-by-event model of the schedule and the competition's meter, checked against real H100 runs to within 0.024 s per step. Every layout and link width was priced there before it was trained.</li>
+   <li><strong>A loss ledger.</strong> Splitting the gap to the uncompressed model into rank, rounding, staleness and architecture showed what was worth fixing. In the early 64-wide codec, rank cost 0.27, rounding 0.08 and staleness 0.04, which is why the effort went into the anchor and the shared basis rather than on finer rounding.</li>
+  </ul>
+  <p>The code for the final design is on GitHub: <a href="https://github.com/Pusse-01/protocol-nanogpt-under-an-hour">protocol-nanogpt-under-an-hour</a>.</p>
+ </section>
+
+ <div class="col endnote">
+  <p>Competition: <a href="https://pluralis.ai/competitions/protocol-nanogpt/">Pluralis Protocol NanoGPT</a>. Code base: <a href="https://github.com/PluralisResearch/ProtocolNanoGPT">ProtocolNanoGPT</a>, built on Keller Jordan's <a href="https://github.com/KellerJordan/modded-nanogpt">modded-nanogpt</a>. Further reading: <a href="https://arxiv.org/abs/2606.05484">MAPL, learned subspace compression</a> · <a href="https://brunborg.com/n-gram-hinted-lm">n-gram hinted language modelling</a> · <a href="https://arxiv.org/abs/2606.30634">one-step gradient delay</a>.</p>
+  <p>Step times are for 8 H100s under the competition's 200 Mb/s, 50 ms link model. Loss effects are from single-GPU replica runs unless stated.</p>
+ </div>
+</article>
+
+<footer class="site-f">
+  <i>Nothing arises on its own.</i>
+  <span>&copy; 2026 Nirodya Pussadeniya &middot; <a href="mailto:ryanpussadeniya@gmail.com">ryanpussadeniya@gmail.com</a></span>
+</footer>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js"></script>
+<script>
+(()=>{
+const NS='http://www.w3.org/2000/svg', INK='#111111', BODY='#3A3A3A', SOFT='#6B6B6B', FAINT='#9A9A93', GREY='#B9B9B1', LINE='rgba(0,0,0,.14)', WELL='#F1F0EB';
+try{renderMathInElement(document.body,{delimiters:[{left:'$$',right:'$$',display:true},{left:'\\(',right:'\\)',display:false}],throwOnError:false})}catch(e){}
+const onSize=(el,fn)=>{new ResizeObserver(fn).observe(el)};
+
+/* hero pipeline */
+const pipe=document.getElementById('pipe'), blocks=[1,1,1,1,1,4,4,4], widths=[24,24,24,24,24,24,40];
+if(pipe)onSize(pipe,()=>{
+ const W=pipe.clientWidth,H=Math.max(200,Math.min(280,W*0.27)),n=8,m=Math.max(26,W*0.04);
+ pipe.style.height=H+'px';
+ const step=(W-2*m)/(n-1),bw=Math.min(76,step*0.56),bh=Math.min(100,H*0.44),cy=H*0.46,small=W<560;let s='';
+ for(let i=0;i<n-1;i++){
+  const x1=m+i*step+bw/2,x2=m+(i+1)*step-bw/2,d=x2-x1-10,wide=widths[i]>24;
+  s+=`<line x1="${x1}" y1="${cy-9}" x2="${x2}" y2="${cy-9}" stroke="${INK}" stroke-width="${wide?1.6:1}" opacity=".5"/>`;
+  s+=`<line x1="${x1}" y1="${cy+11}" x2="${x2}" y2="${cy+11}" stroke="${FAINT}" stroke-width="${wide?1.6:1}" opacity=".7"/>`;
+  for(let k=0;k<3;k++)s+=`<rect class="pk" style="--d:${d}px;--t:2.2s;--dl:${(-k*0.73-i*0.3).toFixed(2)}s" x="${x1}" y="${cy-13}" width="${wide?10:7}" height="8" rx="1.5" fill="${INK}"/>`;
+  for(let k=0;k<2;k++)s+=`<rect class="pk" style="--d:${-d}px;--t:2.8s;--dl:${(-k*1.4-i*0.4).toFixed(2)}s" x="${x2-9}" y="${cy+7}" width="${wide?9:7}" height="7" rx="1.5" fill="${GREY}"/>`;
+  if(!small)s+=`<text x="${(x1+x2)/2}" y="${cy+34}" font-size="12" text-anchor="middle" fill="${SOFT}">${widths[i]}</text>`;
+ }
+ s+=`<text x="${W/2}" y="${cy-bh/2-16}" font-size="12.5" text-anchor="middle" fill="${SOFT}">each link: 200 Mb/s · 50 ms latency</text>`;
+ for(let i=0;i<n;i++){
+  const x=m+i*step-bw/2,y=cy-bh/2,last=i===n-1;
+  s+=`<rect x="${x}" y="${y}" width="${bw}" height="${bh}" rx="5" fill="#fff" stroke="${INK}" stroke-width="${last?1.6:1}"/>`;
+  const nb=blocks[i],gap=4,bhh=(bh-22-gap*3)/4;
+  for(let b=0;b<nb;b++)s+=`<rect x="${x+bw*0.2}" y="${y+bh-10-(b+1)*bhh-b*gap}" width="${bw*0.6}" height="${bhh}" rx="1.5" fill="${last?INK:BODY}" opacity="${last?.9:.55}"/>`;
+  s+=`<text x="${x+bw/2}" y="${y+bh+(small?20:48)}" font-size="${small?11.5:13}" font-weight="500" text-anchor="middle" fill="${INK}">${small?'':'GPU '}${i+1}</text>`;
+  if(last)s+=`<text x="${x+bw/2}" y="${y-8}" font-size="11.5" font-weight="500" text-anchor="middle" fill="${INK}">FP8</text>`;
+ }
+ pipe.innerHTML=`<svg xmlns="${NS}" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" aria-hidden="true">${s}</svg>`;
+});
+
+/* bytes to scale */
+const bytes=document.getElementById('bytes');
+onSize(bytes,()=>{
+ const W=bytes.clientWidth,H=150,L=Math.min(250,W*0.36),bw=W-L-10,big=1.61e9,sm=9.44e6;let s='';
+ const row=(y,t1,t2,v,c)=>{s+=`<text x="0" y="${y+4}" font-size="13" font-weight="500" fill="${INK}">${t1}</text><text x="0" y="${y+22}" font-size="12" fill="${SOFT}">${t2}</text>`;s+=`<rect x="${L}" y="${y-10}" width="${Math.max(2,bw*v/big)}" height="26" rx="2" fill="${c}"/>`};
+ row(28,'Uncompressed','768 numbers × 2 B, both ways',big,GREY);
+ s+=`<text x="${L+10}" y="${28+8}" font-size="13" fill="${INK}">1.61 GB → 64 s</text>`;
+ row(98,'Final design','≈ 18 B per token, links 1–6',sm,INK);
+ s+=`<text x="${L+12}" y="${98+8}" font-size="13" fill="${INK}">9.4 MB → 0.38 s</text>`;
+ bytes.innerHTML=`<svg xmlns="${NS}" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" aria-hidden="true">${s}</svg>`;
+ bytes.style.height=H+'px';
+});
+
+/* gantt */
+const gantt=document.getElementById('gantt');
+onSize(gantt,()=>{
+ const W=gantt.clientWidth,H=Math.min(400,Math.max(300,W*0.6)),P=8,M=4,T=22,lab=W<420?20:58,top=26,gapY=40;
+ const ph=(H-top*2-gapY)/2,ch=ph/P,cw=(W-lab-4)/T;let s='';
+ const cell=(row,t,y0,k)=>`<rect x="${lab+t*cw+0.6}" y="${y0+row*ch+0.6}" width="${cw-1.2}" height="${ch-1.2}" rx="1" fill="${k==='F'?INK:GREY}"/>`;
+ const panel=(y0,title)=>{s+=`<text x="0" y="${y0-9}" font-size="13" font-weight="500" fill="${INK}">${title}</text>`;for(let r=0;r<P;r++){s+=`<rect x="${lab}" y="${y0+r*ch+0.6}" width="${W-lab-4}" height="${ch-1.2}" fill="${WELL}"/>`;if(r===0||r===P-1)s+=`<text x="${lab-6}" y="${y0+r*ch+ch*0.72}" font-size="11.5" text-anchor="end" fill="${SOFT}">${W<420?'':'GPU '}${r+1}</text>`}};
+ const y1=top,y2=top+ph+gapY;
+ panel(y1,'Synchronous: the line drains every step');
+ for(let r=0;r<P;r++)for(let i=0;i<M;i++){s+=cell(r,r+i,y1,'F');s+=cell(r,(P+M-1)+(P-1-r)+i,y1,'B')}
+ panel(y2,'Asynchronous: the line never drains');
+ for(let r=0;r<P;r++)for(let t=r;t<T;t++)s+=cell(r,t,y2,(t-r)%2===0?'F':'B');
+ gantt.style.height=H+'px';
+ gantt.innerHTML=`<svg xmlns="${NS}" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" aria-hidden="true">${s}</svg>`;
+});
+
+/* rows */
+const rowsHTML=(rows,max,fmt)=>rows.map(([n,v,cls])=>`<div class="row"><span>${n}</span><div class="bar ${cls||''}" style="width:${(100*Math.abs(v)/max).toFixed(1)}%"></div><span class="v">${fmt(v)}</span></div>`).join('');
+const SH=[6.11,6.11,6.11,6.11,6.11,28.35,28.35,28.94],tot=SH.reduce((a,b)=>a+b,0),mx=30;
+document.getElementById('share').innerHTML=SH.map((v,i)=>{const p=100*v/tot;return `<div class="row"><span>GPU ${i+1}</span><div class="track"><div class="ok" style="left:${100*5/mx}%;width:${100*20/mx}%"></div><div class="bar" style="width:${(100*p/mx).toFixed(1)}%"></div></div><span class="v">${p.toFixed(1)}%</span></div>`}).join('');
+document.getElementById('budget').innerHTML=rowsHTML([['GPU 7 incoming wire',0.66,'g'],['GPU 8 compute, 16-bit',0.79,'g'],['GPU 8 compute, FP8',0.59,'g'],['Official step',0.81,'']],0.9,v=>v.toFixed(2)+' s');
+document.getElementById('ledger').innerHTML=rowsHTML([['Per-stage token tables (1,500)',-0.09],['Context across rows (1,500)',-0.05],['Partial key offset (625)',-0.012],['Momentum 0.95 (1,500)',-0.010],['Logits + NorMuon (1,875)',-0.008],['Value embeddings (2,625)',-0.008],['N-gram trust (1,375)',-0.006],['Asynchrony, 4 microbatches',0.036,'g'],['2 microbatches + narrower links (2,000)',0.035,'g']],0.095,v=>(v<0?'−':'+')+Math.abs(v).toFixed(3));
+
+/* loss */
+const TW=[[125,4.25991],[250,3.98741],[375,3.84186],[500,3.74325],[625,3.67978],[750,3.63172],[875,3.6024],[1000,3.57649],[1125,3.53826],[1250,3.51408],[1375,3.4991],[1500,3.47459],[1625,3.48192],[1750,3.45967],[1875,3.4437]];
+const RF=[[1875,3.44624],[2000,3.43788],[2500,3.37362],[3000,3.31408],[3500,3.28536]];
+const loss=document.getElementById('loss');
+onSize(loss,()=>{
+ const W=loss.clientWidth,H=Math.min(340,Math.max(240,W*0.5)),ml=40,mr=12,mt=14,mb=34,y0=3.2,y1=4.3,x1=4000;
+ const X=x=>ml+(W-ml-mr)*x/x1,Y=y=>mt+(H-mt-mb)*(y1-y)/(y1-y0);let s='';
+ s+=`<rect x="${X(3600)}" y="${mt}" width="${X(3900)-X(3600)}" height="${H-mt-mb}" fill="${WELL}"/>`;
+ for(const v of [3.3,3.5,3.7,3.9,4.1,4.3])s+=`<line x1="${ml}" x2="${W-mr}" y1="${Y(v)}" y2="${Y(v)}" stroke="${LINE}"/><text x="${ml-6}" y="${Y(v)+4}" font-size="11.5" text-anchor="end" fill="${SOFT}">${v.toFixed(1)}</text>`;
+ for(const v of (W<520?[0,2000,4000]:[0,1000,2000,3000,4000]))s+=`<text x="${X(v)}" y="${H-12}" font-size="11.5" text-anchor="${v===4000?'end':'middle'}" fill="${SOFT}">${v.toLocaleString('en-US')}</text>`;
+ s+=`<text x="${W-mr}" y="${H-12}" font-size="11.5" text-anchor="end" fill="${SOFT}" dx="0" dy="0"></text>`;
+ s+=`<line x1="${ml}" x2="${W-mr}" y1="${Y(3.276)}" y2="${Y(3.276)}" stroke="${SOFT}" stroke-dasharray="2 4" stroke-width="1.2"/>`;
+ s+=`<text x="${ml+6}" y="${Y(3.276)+16}" font-size="12" fill="${SOFT}">target 3.276</text>`;
+ s+=`<polyline fill="none" stroke="${INK}" stroke-width="2" points="${TW.map(p=>X(p[0]).toFixed(1)+','+Y(p[1]).toFixed(1)).join(' ')}"/>`;
+ s+=`<polyline fill="none" stroke="${INK}" stroke-width="1.5" stroke-dasharray="6 5" points="${RF.map(p=>X(p[0]).toFixed(1)+','+Y(p[1]).toFixed(1)).join(' ')}"/>`;
+ s+=`<text x="${X(3750)}" y="${mt+16}" font-size="12" text-anchor="middle" fill="${SOFT}">estimate</text>`;
+ s+=`<text x="${X(1875)+8}" y="${Y(3.4437)-10}" font-size="12" fill="${INK}">3.44</text>`;
+ s+=`<text x="${X(3500)}" y="${Y(3.28536)-12}" font-size="12" text-anchor="middle" fill="${INK}">3.285</text>`;
+ loss.style.height=H+'px';
+ loss.innerHTML=`<svg xmlns="${NS}" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" aria-hidden="true">${s}</svg>`;
+});
+
+/* dead ends */
+const DE=[
+ ['Independent subspace per link','loss collapsed to ≈ 7.5','the signal shrank to 12% over seven hops'],
+ ['Vector-quantised codebooks','+0.075 at step 250','codebooks collapsed to about 2 of 256 codes'],
+ ['Per-batch adaptive basis','+0.05 at step 500','a fresh basis per batch is noisier than a fixed one'],
+ ['Optimizer step every microbatch','unstable after step 250','more updates help early, then add noise'],
+ ['Basis-rotated optimizer','+0.17 at step 375','Muon already preconditions; removing its orthogonalisation hurt'],
+ ['Null-space projection (FRESCO)','+0.06 at step 500','no gain over weight stashing at 8 stages'],
+ ['Nesterov look-ahead for delay','+0.016 at step 500','extrapolated weights added error'],
+ ['Fully local (decoupled) losses','+0.28 at step 500','early stages optimise for their own short-sighted goal'],
+ ['Islands of 2–3 stages','+0.19 at step 125','the same short-sightedness, plus deadlocks'],
+ ['Model width 512','+0.20 at step 500','too little capacity for the step budget'],
+ ['8 extra microbatches in flight','+0.06 at step 500','staleness outgrew the wire time it hid']];
+document.getElementById('deadrows').innerHTML=DE.map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td></tr>`).join('');
+
+/* ---------- token trip ---------- */
+const svg=document.getElementById('ttsvg');
+const el=(t,a={},p=svg)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);p.appendChild(e);return e};
+const tx=(x,y,s,a={},p=svg)=>{const e=el('text',{x,y,fill:INK,'font-size':13,...a},p);e.textContent=s;return e};
+const F=INK, B='#8E8E86', PANEL='#FAFAF8';
+let sd=7;const rnd=()=>{sd=(sd*16807)%2147483647;return sd/2147483647};
+const nrm=()=>{let u=0,v=0;while(!u)u=rnd();while(!v)v=rnd();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v)};
+const A=[...Array(48)].map(()=>0.75*nrm()), R=[...Array(48)].map(()=>0.6*nrm()), H=A.map((a,i)=>a+R[i]), HH=H.map(h=>h+0.12*nrm());
+let c=[...Array(24)].map(()=>nrm());const rms=Math.sqrt(c.reduce((s,v)=>s+v*v,0)/24);c=c.map(v=>v/rms);
+const LM3=[-2.152,-1.344,-0.756,-0.245,0.245,0.756,1.344,2.152];
+const q3=v=>LM3.reduce((b,l,i)=>Math.abs(l-v)<Math.abs(LM3[b]-v)?i:b,0), CI=c.map(q3), CQ=CI.map(i=>LM3[i]);
+const L2=[-1.51,-0.453,0.453,1.51];
+const G=[...Array(24)].map(()=>0.85*nrm()), GQ=G.map(g=>{let j=0;while(j<2&&g>L2[j+1])j++;const lo=L2[j],hi=L2[j+1];const pu=Math.min(1,Math.max(0,(g-lo)/(hi-lo)));return rnd()<pu?hi:lo});
+const ease=p=>p<0?0:p>1?1:p*p*(3-2*p), seg=(p,a,b)=>ease((p-a)/(b-a));
+
+const gx=i=>40+i*146, GW=104, GY=26, GH=56, topPk=[];
+for(let i=0;i<8;i++){
+ const g=el('g'),hot=i===2||i===3;
+ el('rect',{x:gx(i),y:GY,width:GW,height:GH,rx:6,fill:'#fff',stroke:hot?INK:LINE,'stroke-width':hot?1.6:1},g);
+ tx(gx(i)+10,GY+19,'GPU '+(i+1),{'font-size':12.5,'font-weight':500},g);
+ if(i===7)tx(gx(i)+GW-10,GY+19,'FP8',{'font-size':11,'text-anchor':'end','font-weight':500},g);
+ for(let b=0;b<blocks[i];b++)el('rect',{x:gx(i)+10+b*22,y:GY+28,width:16,height:18,rx:2,fill:hot?INK:GREY},g);
+ if(i<7){
+  const x1=gx(i)+GW,x2=gx(i+1);
+  el('line',{x1,y1:GY+GH/2,x2,y2:GY+GH/2,stroke:i===2?INK:LINE,'stroke-width':i===2?1.6:1});
+  tx((x1+x2)/2,GY+GH/2-8,widths[i],{'font-size':11,'text-anchor':'middle',fill:i===2?INK:SOFT,'font-weight':500});
+  topPk.push({x1,x2,f:el('rect',{width:7,height:7,rx:1.5,fill:F}),bk:el('rect',{width:7,height:7,rx:1.5,fill:B}),ph:i*0.13});
+ }
+}
+tx(40,GY+GH+22,'The full pipeline · coordinates per token on each link · below: link 3, zoomed in',{'font-size':12,fill:SOFT});
+el('path',{d:`M${gx(2)} ${GY+GH} L20 128 M${gx(3)+GW} ${GY+GH} L1180 128`,stroke:LINE,'stroke-dasharray':'3 4',fill:'none'});
+
+const PY=128,PH=512,LX=20,RX=800,PW=380;
+const panel=(x,t)=>{el('rect',{x,y:PY,width:PW,height:PH,rx:8,fill:PANEL,stroke:LINE});tx(x+16,PY+24,t,{'font-size':14,'font-weight':500})};
+panel(LX,'GPU 3 · sends');panel(RX,'GPU 4 · receives');
+const TOK=['The','cat','sat','on','the','mat'], HOT=2;
+const toks=x=>{const out=[];let cx=x+16;TOK.forEach(t=>{const w=t.length*8+18;const r=el('rect',{x:cx,y:PY+38,width:w,height:24,rx:5,fill:'none',stroke:LINE});const s=tx(cx+w/2,PY+54.5,t,{'text-anchor':'middle','font-size':13,fill:SOFT});out.push({r,s});cx+=w+6});return out};
+const TL=toks(LX),TR=toks(RX);
+const row=(x0,yc,n,w,gap,col,label)=>{
+ const lab=tx(x0+16,yc-36,label,{'font-size':12.5,fill:SOFT});
+ el('line',{x1:x0+16,x2:x0+16+n*(w+gap)-gap,y1:yc,y2:yc,stroke:LINE});
+ const bars=[...Array(n)].map((_,i)=>el('rect',{x:x0+16+i*(w+gap),y:yc,width:w,height:0,rx:1,fill:col}));
+ return {bars,yc,lab,x0:x0+16};
+};
+const setRow=(r,vals,k=13,op=1)=>r.bars.forEach((b,i)=>{const v=vals[i]||0;b.setAttribute('y',v>=0?r.yc-v*k:r.yc);b.setAttribute('height',Math.abs(v)*k);b.setAttribute('opacity',op)});
+const BW=6.1,BG=1.4,CW=12.2,CG=2.8;
+const lH=row(LX,PY+122,48,BW,BG,BODY,'h · 768 numbers after the block (1,536 bytes)');
+const lA=row(LX,PY+122,48,BW,BG,GREY,'');lA.lab.remove();
+const lR=row(LX,PY+212,48,BW,BG,BODY,'r = h − aₓ · subtract the learned anchor for this token');
+const lC=row(LX,PY+322,24,CW,CG,F,'c = Uᵀr / rms · 24 coordinates on the shared basis');
+const lev=el('g');LM3.forEach(l=>el('line',{x1:lC.x0,x2:lC.x0+24*(CW+CG)-CG,y1:lC.yc-l*13,y2:lC.yc-l*13,stroke:F,'stroke-opacity':.25,'stroke-dasharray':'2 3'},lev));
+const fan=el('g');for(let j=0;j<24;j++){const xb=lC.x0+j*(CW+CG)+CW/2;for(const i of [j*2,(j*2+17)%48,(j*2+31)%48]){const xa=lR.x0+i*(BW+BG)+BW/2;el('line',{x1:xa,y1:lR.yc+30,x2:xb,y2:lC.yc-38,stroke:F,'stroke-opacity':.18},fan)}}
+const bitsL=tx(LX+16,PY+372,'3-bit Lloyd–Max codes',{'font-size':12.5,fill:SOFT});
+const bits1=tx(LX+16,PY+392,'',{'font-size':12.5,'font-family':'ui-monospace,Menlo,monospace'}), bits2=tx(LX+16,PY+410,'',{'font-size':12.5,'font-family':'ui-monospace,Menlo,monospace'});
+const lG=row(LX,PY+472,24,CW,CG,B,'');lG.lab.remove();
+const lGlab=tx(LX+16,PY+436,'',{'font-size':12.5,fill:SOFT});
+const rC=row(RX,PY+122,24,CW,CG,F,'ĉ · 24 decoded coordinates');
+const rH=row(RX,PY+212,48,BW,BG,BODY,'ĥ = U ĉ + aₓ · 768 numbers again (outline: original h)');
+const ghost=el('g');H.forEach((v,i)=>{const x=rH.x0+i*(BW+BG);el('rect',{x,y:v>=0?rH.yc-v*10:rH.yc,width:BW,height:Math.abs(v)*10,fill:'none',stroke:INK,'stroke-width':.7},ghost)});
+const nY=PY+300;
+const nlab=tx(RX+16,nY-6,'Block on GPU 4 · attention over earlier tokens, then MLP neurons',{'font-size':12.5,fill:SOFT});
+const attG=el('g'),dotX=i=>RX+40+i*38,dY=nY+52;
+const arcs=[0,1].map(j=>el('path',{d:`M${dotX(HOT)} ${dY-8} Q ${(dotX(HOT)+dotX(j))/2} ${dY-44+j*12} ${dotX(j)} ${dY-8}`,fill:'none',stroke:INK,'stroke-width':1+1.4*(j===1),opacity:0},attG));
+const selfA=el('path',{d:`M${dotX(HOT)-6} ${dY-8} q 6 -22 12 0`,fill:'none',stroke:INK,'stroke-width':1.2,opacity:0},attG);
+const tdots=TOK.map((t,i)=>{const d=el('circle',{cx:dotX(i),cy:dY,r:7,fill:i>HOT?'none':GREY,stroke:GREY,'stroke-dasharray':i>HOT?'2 2':''},attG);tx(dotX(i),dY+22,t,{'font-size':11,'text-anchor':'middle',fill:SOFT},attG);return d});
+tx(dotX(5)+26,dY+4,'later tokens masked',{'font-size':11,fill:SOFT},attG);
+const mlp=[...Array(16)].map((_,i)=>el('circle',{cx:RX+40+i*21.5,cy:nY+100,r:7,fill:INK,opacity:.08}));
+const ACT=[...Array(16)].map(()=>Math.max(0,nrm()));
+const rG=row(RX,PY+472,24,CW,CG,B,'');rG.lab.remove();
+const rGlab=tx(RX+16,PY+436,'',{'font-size':12.5,fill:SOFT});
+const lev2=el('g');L2.forEach(l=>el('line',{x1:rG.x0,x2:rG.x0+24*(CW+CG)-CG,y1:rG.yc-l*13,y2:rG.yc-l*13,stroke:B,'stroke-opacity':.4,'stroke-dasharray':'2 3'},lev2));
+const WX1=LX+PW,WX2=RX,FY=PY+322,BY=PY+472;
+el('line',{x1:WX1,x2:WX2,y1:FY,y2:FY,stroke:F,'stroke-opacity':.4,'stroke-width':1.2});
+el('line',{x1:WX1,x2:WX2,y1:BY,y2:BY,stroke:B,'stroke-opacity':.6,'stroke-width':1.2});
+tx((WX1+WX2)/2,PY+40,'link 3',{'text-anchor':'middle','font-size':14,'font-weight':500});
+tx((WX1+WX2)/2,PY+60,'200 Mb/s · 50 ms latency',{'text-anchor':'middle','font-size':12.5,fill:SOFT});
+const zeroB=tx((WX1+WX2)/2,PY+96,'token id: 0 bytes, never sent',{'text-anchor':'middle','font-size':12.5,opacity:0});
+const fLab=tx((WX1+WX2)/2,FY-26,'9 B of codes + 2 B scale',{'text-anchor':'middle','font-size':13,'font-weight':500});
+const fSub=tx((WX1+WX2)/2,FY+28,'instead of 1,536 B',{'text-anchor':'middle','font-size':12,fill:SOFT});
+const bLab=tx((WX1+WX2)/2,BY-26,'7 B: 24 × 2 bits + 1-byte scale',{'text-anchor':'middle','font-size':13,'font-weight':500,fill:BODY});
+const fPk=[...Array(9)].map(()=>el('rect',{width:11,height:11,rx:2,fill:F,opacity:0}));
+const bPk=[...Array(7)].map(()=>el('rect',{width:11,height:11,rx:2,fill:B,opacity:0}));
+
+const S=[
+ ['The token id never travels','Every GPU reads the same batch from its own copy, so “sat” is known on both sides. The id costs 0 bytes on the wire.',2.6],
+ ['A hidden state of 768 numbers','After GPU 3’s block, the token is a vector h of 768 numbers: 1,536 bytes in 16-bit, far too much for a 200 Mb/s line.',2.4],
+ ['Subtract the anchor','Both sides keep a learned vector aₓ for every token id, so only the difference r = h − aₓ needs sending.',2.6],
+ ['Project onto a shared basis','Every GPU holds the same orthonormal basis U (768 × 24). Uᵀr keeps the 24 directions that matter.',2.8],
+ ['Normalise and quantise','Divide by the RMS, then snap each coordinate to one of 8 Lloyd–Max levels: 24 × 3 bits = 9 bytes.',2.8],
+ ['Cross the wire','9 bytes of codes plus a 2-byte scale go over 200 Mb/s with 50 ms latency.',2.4],
+ ['Rebuild 768 numbers','GPU 4 computes ĥ = U ĉ + aₓ. The outline shows the original h: the anchor carries the token, the 24 coordinates carry the context.',2.8],
+ ['Neurons fire as usual','GPU 4’s block attends over earlier tokens and fires its MLP neurons on ĥ. On GPU 8 these matrix multiplies run in FP8.',2.8],
+ ['The gradient goes back in 7 bytes','The gradient on the same 24 directions is rotated and rounded to 2 bits without bias, so E[ĝ] = g: 6 bytes plus a 1-byte scale.',3.6]];
+const T0=S.map((s,i)=>S.slice(0,i).reduce((a,b)=>a+b[2],0)), TOT=S.reduce((a,b)=>a+b[2],0)+1.2;
+
+function draw(step,p,tt){
+ const at=(k,a=0,b=1)=>step>k?1:step<k?0:seg(p,a,b);
+ const tk=at(0,0,.5);
+ [TL,TR].forEach(T=>T.forEach((o,i)=>{const h=i===HOT;o.r.setAttribute('stroke',h&&tk?INK:LINE);o.r.setAttribute('fill',h?`rgba(0,0,0,${.07*tk})`:'none');o.s.setAttribute('fill',h&&tk?INK:SOFT)}));
+ zeroB.setAttribute('opacity',step===0?seg(p,.2,.5):step<5?.6:0);
+ const gh=at(1,0,.7);setRow(lH,H.map(v=>v*gh),10);
+ const an=step===2?seg(p,0,.35)*(1-seg(p,.75,1)):0;setRow(lA,A,10,.8*an);
+ const rr=at(2,.2,.85);setRow(lR,H.map((v,i)=>v-A[i]*rr),10,step>=2?1:0);
+ fan.setAttribute('opacity',step===3?Math.sin(Math.PI*seg(p,0,1)):0);
+ const pc=at(3,.3,.9),qz=at(4,.1,.6);
+ setRow(lC,c.map((v,i)=>(v+(CQ[i]-v)*qz)*pc*0.95),13);
+ lev.setAttribute('opacity',step>=4?.4+.6*(step===4?Math.sin(Math.PI*seg(p,0,1)):0):0);
+ const nb=Math.round(24*at(4,.5,.95)),codes=CI.map(i=>i.toString(2).padStart(3,'0'));
+ bits1.textContent=codes.slice(0,Math.min(nb,12)).join(' ');bits2.textContent=codes.slice(12,Math.max(12,nb)).join(' ');
+ bitsL.setAttribute('opacity',step>=4?1:0);
+ const fp=step===5?seg(p,.05,.9):step>5?1:0;
+ fPk.forEach((r,i)=>{r.setAttribute('x',WX1+8+i*13+(WX2-WX1-130)*fp);r.setAttribute('y',FY-5.5);r.setAttribute('opacity',step>=4&&step<=5?(step===4?seg(p,.6,1):1):0)});
+ [fLab,fSub].forEach(e=>e.setAttribute('opacity',step>=5?1:step===4?seg(p,.7,1):0));
+ const dc=at(5,.85,1);setRow(rC,CQ.map(v=>v*0.95),13,step>=5?dc:0);
+ const rb=at(6,.1,.8);setRow(rH,HH.map(v=>v*rb),10);ghost.setAttribute('opacity',step>=6?.8*seg(step>6?1:p,.5,1):0);
+ const nn=step>=7?1:step===6?seg(p,.8,1)*.4:0;
+ attG.setAttribute('opacity',.35+.65*nn);nlab.setAttribute('opacity',.5+.5*nn);
+ const ap=at(7,0,.45);arcs.forEach((a,j)=>a.setAttribute('opacity',ap*(j?0.95:0.5)));selfA.setAttribute('opacity',ap*.7);
+ tdots.forEach((d,i)=>d.setAttribute('fill',i===HOT&&ap?INK:i>HOT?'none':GREY));
+ const mp=at(7,.45,.9);mlp.forEach((m,i)=>m.setAttribute('opacity',.08+.85*Math.min(1,ACT[i]/1.6)*mp));
+ const g1=at(8,0,.22),g2=at(8,.22,.38);
+ setRow(rG,G.map((v,i)=>(v+(GQ[i]-v)*g2)*g1),13,step>=8?1:0);lev2.setAttribute('opacity',step>=8?.5+.5*g2:0);
+ rGlab.textContent=step>=8?(g2>.5?'ĝ · 2-bit unbiased rounding (4 levels)':'g = ∂L/∂ĉ · gradient on the 24 directions'):'';
+ const bp=step===8?seg(p,.4,.8):0;
+ bPk.forEach((r,i)=>{r.setAttribute('x',WX2-20-i*13-(WX2-WX1-120)*bp);r.setAttribute('y',BY-5.5);r.setAttribute('opacity',step===8&&p>.36&&p<.84?1:0)});
+ bLab.setAttribute('opacity',step===8?seg(p,.36,.5):0);
+ const la=step===8?seg(p,.8,.95):0;setRow(lG,GQ,13,la);lGlab.textContent=la?'ĝ arrives · GPU 3 runs its backward pass':'';
+ topPk.forEach(o=>{const u=((tt*0.32+o.ph)%1),v=((tt*0.32+o.ph+0.5)%1);o.f.setAttribute('x',o.x1+2+(o.x2-o.x1-11)*u);o.f.setAttribute('y',GY+GH/2+4);o.bk.setAttribute('x',o.x2-9-(o.x2-o.x1-11)*v);o.bk.setAttribute('y',GY+GH/2+12)});
+}
+const num=document.getElementById('ttn'),ttl=document.getElementById('ttt'),txt=document.getElementById('ttx'),dots=document.getElementById('ttdots'),play=document.getElementById('ttplay');
+const db=S.map((s,i)=>{const b=document.createElement('button');b.textContent=i+1;b.setAttribute('aria-label','Step '+(i+1)+': '+s[0]);b.onclick=()=>go(i,true);dots.appendChild(b);return b});
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let t=0,last=null,running=!reduce,shown=-1,visible=true;
+new IntersectionObserver(es=>{visible=es[0].isIntersecting}).observe(svg);
+function caption(i){if(i===shown)return;shown=i;num.textContent=i+1;ttl.textContent=S[i][0];txt.textContent=S[i][1];db.forEach((b,j)=>b.setAttribute('aria-current',j===i))}
+function stepAt(tc){let i=S.length-1;for(let k=0;k<S.length;k++)if(tc<T0[k]+S[k][2]){i=k;break}return [i,Math.min(1,(tc-T0[i])/S[i][2])]}
+function go(i,stop){t=T0[i]+S[i][2]*0.999;if(stop){running=false;play.textContent='Play'}render(performance.now()/1000)}
+function render(now){const [i,p]=stepAt(t%TOT);caption(i);draw(i,p,running?now:0)}
+function frame(ms){const now=ms/1000;if(last!==null&&running&&visible)t+=Math.min(.1,now-last);last=now;if(visible)render(now);requestAnimationFrame(frame)}
+play.textContent=running?'Pause':'Play';
+play.onclick=()=>{running=!running;play.textContent=running?'Pause':'Play'};
+document.getElementById('ttprev').onclick=()=>{const [i]=stepAt(t%TOT);go((i+S.length-1)%S.length,true)};
+document.getElementById('ttnext').onclick=()=>{const [i]=stepAt(t%TOT);go((i+1)%S.length,true)};
+if(reduce)go(S.length-1,true);
+render(0);requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

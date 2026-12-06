@@ -4,93 +4,107 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Writing — Nirodya Pussadeniya</title>
-<meta name="description" content="Long-form notes on multi-agent reinforcement learning, world models and the systems I build — including the failures, which are usually the useful part.">
+<meta name="description" content="Papers and notes on world models, multi-agent learning, human-AI teaming and decentralised training.">
 <meta name="author" content="Nirodya Pussadeniya">
 <link rel="canonical" href="https://nirodya.com/blog/">
-<meta name="theme-color" content="#fbfaf8">
+<meta name="theme-color" content="#FAFAF8">
 <script>document.documentElement.className="js";</script>
-
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Nirodya Pussadeniya">
 <meta property="og:title" content="Writing — Nirodya Pussadeniya">
-<meta property="og:description" content="Long-form notes on multi-agent reinforcement learning, world models and the systems I build.">
+<meta property="og:description" content="Papers and notes.">
 <meta property="og:url" content="https://nirodya.com/blog/">
 <meta property="og:image" content="https://nirodya.com/assets/og.jpg">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:image" content="https://nirodya.com/assets/og.jpg">
-
 <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,200..500;1,6..72,200..400&family=Inter:wght@400;500&display=swap">
-<link rel="stylesheet" href="/styles.css">
-<link rel="stylesheet" href="/blog.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,200;0,6..72,300;0,6..72,400;1,6..72,200;1,6..72,300&display=swap">
+<link rel="stylesheet" href="/site.css">
 </head>
 <body>
 
 <a class="skip" href="#main">Skip to content</a>
 
-<header class="nav" id="nav">
-  <div class="wrap nav-in">
-    <a class="nav-name" href="/"><span>Nirodya</span> Pussadeniya</a>
-    <nav class="nav-links" aria-label="Sections">
-      <a href="/#research">Research</a>
-      <a href="/#publications">Publications</a>
-      <a href="/blog/" class="active">Writing</a>
-      <a href="/#experience">Experience</a>
-      <a href="/#contact">Contact</a>
-    </nav>
-  </div>
+<header class="site-h">
+  <a class="me" href="/">Nirodya Pussadeniya</a>
+  <nav aria-label="Main">
+    <a href="/thinking/">Thinking</a>
+    <a href="/research/">Research</a>
+    <a href="/blog/" aria-current="page">Writing</a>
+    <a href="/journey/">Journey</a>
+    <a class="cv" href="/Nirodya_Pussadeniya_CV.pdf" target="_blank" rel="noopener">CV</a>
+  </nav>
 </header>
 
 <main id="main">
+<article class="article">
+  <header class="page-h">
+    <p class="eyebrow rv">Writing</p>
+    <h1 class="rv">Papers and notes.</h1>
+  </header>
 
-<header class="page-head">
-  <div class="wrap">
-    <a class="back" href="/"><span class="arrow" aria-hidden="true">&#8592;</span>nirodya.com</a>
-    <h1 class="display">Writing</h1>
-    <p class="intro">
-      Long-form notes on things I've built and what broke along the way &mdash; including the failures,
-      which are usually the useful part.
-    </p>
-  </div>
-</header>
-
-<section class="section" style="border-top:none;padding-top:0">
-  <div class="wrap">
-    <ol class="posts" style="margin-top:0">
-      <li class="post reveal">
-        <a href="/blog/fly-causal-jepa/">
-          <figure class="post-thumb">
-            <img src="/blog/fly-causal-jepa/featured-poster.jpg" width="1000" height="563"
-                 loading="lazy" decoding="async"
-                 alt="Causal-JEPA imagining a spider's path inside the FlyWorld simulator">
-          </figure>
-          <div class="post-body">
-            <div class="post-meta"><time datetime="2026-10">October 2026</time><span>World models</span><span>22 min read</span></div>
-            <h3>Can a Fly Learn the World with Causal&#8209;JEPA?</h3>
-            <p>
-              We built a 4,096-neuron fly brain from connectome statistics, put it in a virtual dish with
-              wind, an odour plume and a hunting spider, and asked whether a self-supervised world model
-              could learn how that world works &mdash; and reuse it in worlds it had never seen. It can,
-              but only once something splits the brain's activity into entities. Finding that split without
-              labels is still open.
-            </p>
-            <span class="post-more">Read the post <span class="arrow" aria-hidden="true">&#8594;</span></span>
-          </div>
-        </a>
+  <section class="wgroup rv">
+    <p class="col-h">Papers</p>
+    <ol class="wlist">
+      <li>
+        <div class="wmain">
+          <p><a href="https://openreview.net/forum?id=MTzRGBVAfc" target="_blank" rel="noopener">Which Half of Participation Does the Sparse&#8209;Averaging Contraction Need?</a></p>
+          <p class="src">NeurIPS 2026 CODEC-FM workshop</p>
+        </div>
+        <span class="when">2026</span>
+      </li>
+      <li>
+        <div class="wmain">
+          <p><a href="https://www.arxiv.org/abs/2506.14166" target="_blank" rel="noopener">Affective&#8209;CARA: a knowledge-graph framework for culturally adaptive emotional intelligence in HCI.</a></p>
+          <p class="src">arXiv, 2025</p>
+        </div>
+        <span class="when">2025</span>
+      </li>
+      <li>
+        <div class="wmain">
+          <p><a href="https://ieeexplore.ieee.org/document/10851065" target="_blank" rel="noopener">CARA: swarm AI agents and knowledge graphs for LLM reasoning.</a></p>
+          <p class="src">ICAC 2024, IEEE &middot; Best Paper</p>
+        </div>
+        <span class="when">2024</span>
       </li>
     </ol>
-  </div>
-</section>
+    <p class="wnote">Thesis work on hierarchical multi-agent learning is under review.</p>
+  </section>
 
+  <section class="wgroup rv">
+    <p class="col-h">Notes</p>
+    <ol class="wlist">
+      <li>
+        <div class="wmain">
+          <p><a href="/blog/jepa-maps-not-laws/">Why JEPA world models learn maps, not physical laws</a></p>
+          <p class="src">What a predictor actually encodes, and what it would take to learn a law.</p>
+        </div>
+        <span class="when">December 2026</span>
+      </li>
+      <li>
+        <div class="wmain">
+          <p><a href="/blog/protocol-nanogpt/">Training a GPT across 8 GPUs over home internet in under an hour</a></p>
+          <p class="src">From 3,072 bytes per token to 18, and an 81-hour baseline to about 48 minutes.</p>
+        </div>
+        <span class="when">December 2026</span>
+      </li>
+      <li>
+        <div class="wmain">
+          <p><a href="/blog/fly-causal-jepa/">Causal&#8209;JEPA imagining a spider's path inside FlyWorld</a></p>
+          <p class="src">A connectome-constrained fly brain, and whether a world model can be read out of it.</p>
+        </div>
+        <span class="when">October 2026</span>
+      </li>
+    </ol>
+  </section>
+</article>
 </main>
 
-<footer class="foot">
-  <div class="wrap foot-in">
-    <p>&copy; <span id="yr">2026</span> Nirodya Pussadeniya</p>
-    <p><a href="/">nirodya.com</a></p>
-  </div>
+<footer class="site-f">
+  <i>Nothing arises on its own.</i>
+  <span>&copy; <span id="yr">2026</span> Nirodya Pussadeniya &middot; <a href="mailto:ryanpussadeniya@gmail.com">ryanpussadeniya@gmail.com</a></span>
 </footer>
 
 <script src="/main.js" defer></script>
